@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information and role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["teacher", "student"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "An exercise assigned by a teacher",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "deadline": { "type": "string", "format": "date-time" },
+        "allowedType": { "type": "string", "enum": ["image", "video"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "teacherId", "teacherName", "deadline", "allowedType", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "A student's work on an assignment",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assignmentId": { "type": "string" },
+        "assignmentTitle": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "mediaUrl": { "type": "string", "description": "Base64 or URL of the submitted image/video" },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "isLate": { "type": "boolean" },
+        "feedback": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "graded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "gradedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assignmentId", "assignmentTitle", "studentId", "studentName", "mediaUrl", "mediaType", "isLate", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles"
+    },
+    "assignments/{assignmentId}": {
+      "schema": "Assignment",
+      "description": "Collection of learning assignments"
+    },
+    "submissions/{submissionId}": {
+      "schema": "Submission",
+      "description": "Collection of assignment submissions"
+    }
+  }
+}

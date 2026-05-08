@@ -1,0 +1,120 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 0.1 Primitives & Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      // In this app we stick to basic isSignedIn but we can add verification if needed
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      // No specific admin role needed yet, but we allow looking up roles in 'users' collection
+      return false; 
+    }
+
+    function getUserRole(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      return data.uid == request.auth.uid 
+        && data.email is string && data.email.size() <= 256
+        && data.name is string && data.name.size() <= 256
+        && data.role in ['teacher', 'student']
+        && data.createdAt == request.time;
+    }
+
+    function isValidAssignment(data) {
+      return data.title is string && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 2000
+        && data.teacherId == request.auth.uid
+        && data.teacherName is string && data.teacherName.size() <= 256
+        && data.allowedType in ['image', 'video']
+        && data.deadline is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidSubmission(data) {
+      return data.assignmentId is string && data.assignmentId.size() <= 128
+        && data.assignmentTitle is string && data.assignmentTitle.size() <= 200
+        && data.studentId == request.auth.uid
+        && data.studentName is string && data.studentName.size() <= 256
+        && data.mediaUrl is string && data.mediaUrl.size() <= 1048576 
+        && data.mediaType in ['image', 'video']
+        && data.isLate is bool
+        && data.status == 'pending'
+        && data.createdAt == request.time;
+    }
+
+    // --- Collection Routes ---
+
+    // 1. Users
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn(); // Allow listing users (e.g. to find teachers)
+      allow create: if isSignedIn() && isValidUser(incoming()) && userId == request.auth.uid;
+      allow update: if isSignedIn() && userId == request.auth.uid 
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name'])
+        && incoming().name is string && incoming().name.size() <= 256;
+    }
+
+    // 2. Assignments
+    match /assignments/{assignmentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && getUserRole(request.auth.uid) == 'teacher' && isValidAssignment(incoming());
+      allow update: if isSignedIn() && getUserRole(request.auth.uid) == 'teacher' 
+        && existing().teacherId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description'])
+        && incoming().title is string && incoming().title.size() <= 200
+        && incoming().description is string && incoming().description.size() <= 2000;
+      allow delete: if isSignedIn() && getUserRole(request.auth.uid) == 'teacher' && existing().teacherId == request.auth.uid;
+    }
+
+    // 3. Submissions
+    match /submissions/{submissionId} {
+      // Students can list their own submissions. Teachers can list any.
+      allow list: if isSignedIn() && (
+        getUserRole(request.auth.uid) == 'teacher' || resource.data.studentId == request.auth.uid
+      );
+      allow get: if isSignedIn() && (
+        getUserRole(request.auth.uid) == 'teacher' || resource.data.studentId == request.auth.uid
+      );
+      
+      allow create: if isSignedIn() && getUserRole(request.auth.uid) == 'student' && isValidSubmission(incoming());
+      
+      allow update: if isSignedIn() && (
+        // Teacher adding feedback
+        (getUserRole(request.auth.uid) == 'teacher' 
+         && incoming().diff(existing()).affectedKeys().hasOnly(['feedback', 'status', 'gradedAt'])
+         && incoming().feedback is string && incoming().feedback.size() <= 2000
+         && incoming().status == 'graded'
+         && incoming().gradedAt == request.time)
+      );
+    }
+  }
+}
